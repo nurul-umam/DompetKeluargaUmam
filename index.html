@@ -98,6 +98,43 @@
 </head>
 <body class="antialiased selection:bg-brand-100 selection:text-brand-900">
 
+    <!-- Layar Login -->
+    <div id="login-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 sm:p-7 shadow-2xl border border-slate-100">
+            <div class="flex items-center gap-3 mb-5">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-brand-600 to-sky-500 flex items-center justify-center text-white shadow-card">
+                    <i data-lucide="lock" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h2 class="font-display font-extrabold text-lg text-slate-900">Masuk Dompet<span class="text-brand-600">Keluarga</span></h2>
+                    <p class="text-xs text-slate-500">Akses khusus pengelolaan keuangan keluarga</p>
+                </div>
+            </div>
+
+            <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+                <div>
+                    <label for="login-username" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Username</label>
+                    <input type="text" id="login-username" required autocomplete="username"
+                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition">
+                </div>
+
+                <div>
+                    <label for="login-password" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Password</label>
+                    <input type="password" id="login-password" required autocomplete="current-password"
+                        class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition">
+                </div>
+
+                <p id="login-error" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 px-3 py-2 rounded-xl border border-rose-100">
+                    Username atau password salah. Silakan coba lagi.
+                </p>
+
+                <button type="submit" class="w-full py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-md shadow-brand-500/20 transition flex items-center justify-center gap-2">
+                    <i data-lucide="log-in" class="w-4 h-4"></i> Masuk
+                </button>
+            </form>
+        </div>
+    </div>
+
     <!-- Toast Notification Container -->
     <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
@@ -321,7 +358,7 @@
     </div>
 
     <!-- Layout Wrapper -->
-    <div class="min-h-screen flex flex-col lg:flex-row">
+    <div id="app-wrapper" class="min-h-screen flex flex-col lg:flex-row hidden">
 
         <!-- Sidebar Desktop -->
         <aside class="no-print hidden lg:flex lg:flex-col lg:w-72 lg:fixed lg:inset-y-0 bg-white border-r border-slate-200/80 z-30">
@@ -392,6 +429,9 @@
                         Reset Data
                     </button>
                 </div>
+                <button onclick="handleLogout()" class="w-full py-2 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-600 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                    <i data-lucide="log-out" class="w-3.5 h-3.5"></i> Keluar
+                </button>
             </div>
         </aside>
 
@@ -830,7 +870,7 @@
     </div>
 
     <!-- Bottom Navigation Bar (Mobile Only) -->
-    <nav class="no-print lg:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-30 px-2 py-1.5 flex items-center justify-around">
+    <nav id="mobile-nav" class="no-print lg:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-30 px-2 py-1.5 items-center justify-around hidden">
         <button onclick="switchTab('dashboard')" data-tab="dashboard" class="mobile-nav-btn flex flex-col items-center gap-1 py-1.5 px-3 rounded-xl text-brand-600 font-semibold text-[11px]">
             <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
             <span>Beranda</span>
@@ -855,6 +895,12 @@
     </nav>
 
     <script>
+        const AUTH_CONFIG = {
+            username: 'nurulumam',
+            password: '12345',
+            sessionKey: 'dompet_keluarga_auth_v1'
+        };
+
         const CATEGORIES = {
             income: [
                 { name: 'Gaji Suami', icon: '💼', color: '#2563eb' },
@@ -905,6 +951,58 @@
 
         let trendChartInstance = null;
         let categoryChartInstance = null;
+        let appInitialized = false;
+
+        function setAuthenticatedUI(isAuthed) {
+            const loginScreen = document.getElementById('login-screen');
+            const appWrapper = document.getElementById('app-wrapper');
+            const mobileNav = document.getElementById('mobile-nav');
+
+            if (isAuthed) {
+                loginScreen.classList.add('hidden');
+                appWrapper.classList.remove('hidden');
+                mobileNav.classList.remove('hidden');
+                mobileNav.classList.add('flex');
+
+                if (!appInitialized) {
+                    loadFromStorage();
+                    document.getElementById('global-month-picker').value = state.selectedMonth;
+                    populateFilterCategoryDropdown();
+                    refreshAllViews();
+                    appInitialized = true;
+                } else {
+                    refreshAllViews();
+                }
+            } else {
+                loginScreen.classList.remove('hidden');
+                appWrapper.classList.add('hidden');
+                mobileNav.classList.add('hidden');
+                mobileNav.classList.remove('flex');
+            }
+            lucide.createIcons();
+        }
+
+        function handleLogin(e) {
+            e.preventDefault();
+            const userInput = document.getElementById('login-username').value.trim();
+            const passInput = document.getElementById('login-password').value;
+            const errorEl = document.getElementById('login-error');
+
+            if (userInput === AUTH_CONFIG.username && passInput === AUTH_CONFIG.password) {
+                errorEl.classList.add('hidden');
+                sessionStorage.setItem(AUTH_CONFIG.sessionKey, '1');
+                document.getElementById('login-form').reset();
+                setAuthenticatedUI(true);
+                showToast('Selamat datang kembali, Nurul Umam!');
+            } else {
+                errorEl.classList.remove('hidden');
+            }
+        }
+
+        function handleLogout() {
+            sessionStorage.removeItem(AUTH_CONFIG.sessionKey);
+            setAuthenticatedUI(false);
+        }
 
         function formatRupiah(num) {
             const isNegative = num < 0;
@@ -1967,10 +2065,8 @@
         }
 
         window.addEventListener('DOMContentLoaded', () => {
-            loadFromStorage();
-            document.getElementById('global-month-picker').value = state.selectedMonth;
-            populateFilterCategoryDropdown();
-            refreshAllViews();
+            const isAuthed = sessionStorage.getItem(AUTH_CONFIG.sessionKey) === '1';
+            setAuthenticatedUI(isAuthed);
         });
     </script>
 </body>
